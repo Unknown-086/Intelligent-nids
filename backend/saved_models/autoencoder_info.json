@@ -1,0 +1,7 @@
+{
+  "framework": "tensorflow",
+  "n_features": 99,
+  "architecture": [99, 128, 64, 32, 64, 128, 99],
+  "threshold": 0.2730715870857239,
+  "epochs_trained": 50
+}

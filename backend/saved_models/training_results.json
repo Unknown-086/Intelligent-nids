@@ -1,0 +1,196 @@
+{
+  "primary_model": {
+    "model_name": "XGBoost",
+    "accuracy": 0.9999926482210533,
+    "precision": 0.999992648356649,
+    "recall": 0.9999926482210533,
+    "f1_score": 0.9999926481875449,
+    "training_time_seconds": 152.2619149684906,
+    "inference_time_ms": 17.07449197769165,
+    "n_estimators": 500,
+    "max_depth": 8,
+    "n_features": 99,
+    "n_classes": 5,
+    "classes": [
+      "Botnet",
+      "Brute-force",
+      "DoS",
+      "Normal",
+      "Port Scan"
+    ],
+    "per_class_metrics": {
+      "Botnet": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 960.0
+      },
+      "Brute-force": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 1394.0
+      },
+      "DoS": {
+        "precision": 1.0,
+        "recall": 0.999963324959199,
+        "f1_score": 0.9999816621433287,
+        "support": 54533.0
+      },
+      "Normal": {
+        "precision": 0.9999945458016308,
+        "recall": 1.0,
+        "f1_score": 0.9999972728933784,
+        "support": 183344.0
+      },
+      "Port Scan": {
+        "precision": 0.9999685663093704,
+        "recall": 1.0,
+        "f1_score": 0.9999842829076621,
+        "support": 31812.0
+      }
+    }
+  },
+  "comparison_models": [
+    {
+      "model_name": "Logistic Regression",
+      "accuracy": 0.9995221343684638,
+      "precision": 0.9995442357485362,
+      "recall": 0.9995221343684638,
+      "f1_score": 0.9995277881510565,
+      "training_time_seconds": 215.7911820411682,
+      "inference_time_ms": 0.21000146865844727
+    },
+    {
+      "model_name": "Gaussian Naive Bayes",
+      "accuracy": 0.998044426800175,
+      "precision": 0.9980467276681354,
+      "recall": 0.998044426800175,
+      "f1_score": 0.9980431502984602,
+      "training_time_seconds": 5.252643585205078,
+      "inference_time_ms": 0.3699183464050293
+    },
+    {
+      "model_name": "Random Forest",
+      "accuracy": 0.9999889723315799,
+      "precision": 0.9999889724872248,
+      "recall": 0.9999889723315799,
+      "f1_score": 0.999988972308096,
+      "training_time_seconds": 372.28402066230774,
+      "inference_time_ms": 55.68739175796509
+    },
+    {
+      "model_name": "DNN",
+      "accuracy": 0.9999705928842132,
+      "precision": 0.9999705934946906,
+      "recall": 0.9999705928842132,
+      "f1_score": 0.9999705909553677,
+      "training_time_seconds": 808.9637401103973,
+      "inference_time_ms": 110.39111137390137
+    },
+    {
+      "model_name": "XGBoost (Primary)",
+      "accuracy": 0.9999926482210533,
+      "precision": 0.999992648356649,
+      "recall": 0.9999926482210533,
+      "f1_score": 0.9999926481875449,
+      "training_time_seconds": 152.2619149684906,
+      "inference_time_ms": 17.07449197769165
+    }
+  ],
+  "specialists": {
+    "dos": {
+      "dataset": "CIC-DDoS2019",
+      "accuracy": 0.9088115368471548,
+      "f1_score": 0.9107200530395038,
+      "training_time_seconds": 127.79756188392639,
+      "n_classes": 17,
+      "classes": [
+        "DrDoS_DNS",
+        "DrDoS_LDAP",
+        "DrDoS_MSSQL",
+        "DrDoS_NTP",
+        "DrDoS_NetBIOS",
+        "DrDoS_SNMP",
+        "DrDoS_UDP",
+        "LDAP",
+        "MSSQL",
+        "NetBIOS",
+        "Portmap",
+        "Syn",
+        "TFTP",
+        "UDP",
+        "UDP-lag",
+        "UDPLag",
+        "WebDDoS"
+      ]
+    },
+    "bruteforce": {
+      "dataset": "CSE-CIC-IDS2018",
+      "accuracy": 0.9990524819708375,
+      "f1_score": 0.9990695399296482,
+      "training_time_seconds": 13.381638050079346,
+      "n_classes": 5,
+      "classes": [
+        "Brute Force -Web",
+        "Brute Force -XSS",
+        "FTP-BruteForce",
+        "SQL Injection",
+        "SSH-Bruteforce"
+      ]
+    },
+    "botnet": {
+      "dataset": "CTU-13",
+      "accuracy": 0.7316957059887651,
+      "f1_score": 0.7732840658533721,
+      "training_time_seconds": 21.782485723495483,
+      "n_classes": 7,
+      "classes": [
+        "Menti",
+        "Murlo",
+        "Neris",
+        "NsisAy",
+        "Rbot",
+        "Sogou",
+        "Virut"
+      ]
+    },
+    "portscan": {
+      "dataset": "IoTID20",
+      "accuracy": 0.8510595894506079,
+      "f1_score": 0.8476820580298097,
+      "training_time_seconds": 2.0811023712158203,
+      "n_classes": 2,
+      "classes": [
+        "Scan Hostport",
+        "Scan Port OS"
+      ]
+    }
+  },
+  "benchmarks": {
+    "NSL-KDD": {
+      "dataset": "NSL-KDD (CFS-BA preprocessed, 80/20 split)",
+      "accuracy": 0.9962691010121055,
+      "precision": 0.9967092968456182,
+      "recall": 0.9962691010121055,
+      "f1_score": 0.9964016034532288,
+      "training_time_seconds": 10.336723327636719
+    },
+    "UNSW-NB15": {
+      "dataset": "UNSW-NB15 (cross-feature-representation generalization)",
+      "accuracy": 0.807470651013874,
+      "precision": 0.8584723675326147,
+      "recall": 0.807470651013874,
+      "f1_score": 0.8281822308503054,
+      "training_time_seconds": 38.98536205291748
+    },
+    "UNSW-NB15-V2-NetFlow": {
+      "dataset": "NF-UNSW-NB15-V2 (NetFlow aligned features, cross-dataset transfer)",
+      "accuracy": 0.9459675576879141,
+      "precision": 0.9529788808999579,
+      "recall": 0.9459675576879141,
+      "f1_score": 0.9483937354529778,
+      "training_time_seconds": 24.80855107307434
+    }
+  }
+}

@@ -1,0 +1,381 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{pgfplots}
+\usepackage{balance}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, fit, calc, backgrounds}
+\pgfplotsset{compat=1.18}
+\graphicspath{{figures/}}
+
+\definecolor{amber}{RGB}{245,158,11}
+
+\title{INIDS: An Intelligent Network Intrusion Detection System Using Hierarchical Ensemble Learning, Explainable AI, and Zero-Day Detection}
+
+\author{
+\IEEEauthorblockN{Muhammad Sohaib Sarwar}
+\IEEEauthorblockA{\textit{Dept.\ of Software Engineering} \\
+\textit{NUST SEECS}\\
+Islamabad, Pakistan \\
+msarwar.bese23seecs@seecs.edu.pk}
+\and
+\IEEEauthorblockN{Abdul Hadi Asad}
+\IEEEauthorblockA{\textit{Dept.\ of Software Engineering} \\
+\textit{NUST SEECS}\\
+Islamabad, Pakistan \\
+ajamil.bese23seecs@seecs.edu.pk}
+\and
+\IEEEauthorblockN{Mustafa Hamad}
+\IEEEauthorblockA{\textit{Dept.\ of Software Engineering} \\
+\textit{NUST SEECS}\\
+Islamabad, Pakistan \\
+mhamad.bese23seecs@seecs.edu.pk}
+}
+
+\begin{document}
+
+\maketitle
+
+% ══════════════════════════════════════════════════════════════════════════
+% ABSTRACT
+% ══════════════════════════════════════════════════════════════════════════
+
+\begin{abstract}
+Traditional Network Intrusion Detection Systems (NIDS) rely on static signature matching, rendering them ineffective against novel threats and opaque to security analysts. We present INIDS, a four-tier hierarchical pipeline that unifies anomaly-based zero-day detection, supervised multi-class classification, fine-grained attack sub-typing, and real-time explainability. Tier~0 employs a deep autoencoder whose reconstruction error, combined with a classifier confidence gate, flags previously unseen traffic. Tier~1 uses an XGBoost classifier to categorize flows into five classes: Normal, DoS, Brute-force, Botnet, and Port~Scan. Tier~2 routes non-normal predictions to specialist XGBoost models trained on domain-specific datasets for sub-type identification. Tier~3 applies TreeSHAP to produce per-sample feature attributions. Trained on CICIDS2017 with SMOTE-based class balancing, the primary classifier achieves 99.99\% accuracy and an F1-score of 99.99\%. Cross-dataset evaluation on NSL-KDD yields 99.63\% accuracy, while UNSW-NB15 and NF-UNSW-NB15-V2 reach 80.75\% and 94.60\%, respectively. The system is deployed as an interactive web dashboard with live traffic simulation, batch CSV analysis, and per-alert SHAP visualizations.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Network Intrusion Detection, XGBoost, Explainable AI, SHAP, Zero-Day Detection, Autoencoder, SMOTE, CICIDS2017, Hierarchical Classification
+\end{IEEEkeywords}
+
+% ══════════════════════════════════════════════════════════════════════════
+% I. INTRODUCTION
+% ══════════════════════════════════════════════════════════════════════════
+
+\section{Introduction}
+
+Enterprise and university networks face a continuously expanding threat landscape encompassing automated port scanning, volumetric denial-of-service floods, credential brute-forcing, and stealthy botnet command-and-control channels. Traditional NIDS rely on static signature databases that require a previously catalogued indicator of compromise for every threat variant. This reactive paradigm yields high false-negative rates against novel attacks and high false-positive rates during benign anomalies~\cite{zhang2024a,alemadi2020}.
+
+Machine learning offers a data-driven alternative capable of modelling high-dimensional, non-linear dependencies within network flow data. Supervised classifiers such as Random Forest and XGBoost have demonstrated near-ceiling accuracy on tabular flow features~\cite{arcos2023,dinh2026}, while unsupervised autoencoders can flag statistical outliers without labelled attack signatures~\cite{hindy2020,dai2024}. Despite these advances, three persistent gaps hinder practical deployment: (i)~severe class imbalance where benign traffic vastly outnumbers minority attacks, degrading recall for rare classes~\cite{towhid2024,li2025}; (ii)~the black-box opacity of high-performing models, which forces analysts to blindly trust unverified alerts~\cite{patil2022,mohale2025}; and (iii)~the inability of purely supervised models to detect zero-day threats whose distributions were absent during training~\cite{sarhan2021,soltani2023}.
+
+Existing systems typically address only one of these challenges in isolation. Autoencoder-based detectors flag anomalies but cannot classify them~\cite{hindy2020}. Ensemble classifiers achieve high accuracy but ignore novel threats~\cite{roy2024}. Explainability frameworks provide post-hoc transparency but are rarely integrated into the detection pipeline itself~\cite{xaiids2024}.
+
+This paper presents \textbf{INIDS} (Intelligent Network Intrusion Detection System), a four-tier hierarchical architecture that jointly addresses all three gaps. Our contributions are:
+
+\begin{enumerate}
+    \item A \textbf{hierarchical four-tier pipeline} that combines anomaly detection, supervised classification, specialist sub-typing, and explainability in a single inference pass.
+    \item A \textbf{dual-gate zero-day detection} mechanism coupling autoencoder reconstruction error with classifier confidence thresholding.
+    \item \textbf{Specialist sub-classifiers} for four attack categories, each trained on a dedicated dataset, enabling fine-grained identification of 31 attack sub-types.
+    \item \textbf{Integrated TreeSHAP explainability} providing per-sample, per-class feature attributions in real time.
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~II reviews related work in zero-day detection, class imbalance, and explainable AI for IDS. Section~III details the proposed methodology. Section~IV describes the eight datasets employed. Section~V outlines the experimental setup. Section~VI presents results and discussion. Section~VII concludes with future directions.
+
+% ══════════════════════════════════════════════════════════════════════════
+% II. RELATED WORK
+% ══════════════════════════════════════════════════════════════════════════
+
+\section{Related Work}
+
+\subsection{Zero-Day Attack Detection}
+
+Hindy et~al.~\cite{hindy2020} coupled a deep autoencoder with a one-class SVM, achieving 99.67\% accuracy on DDoS traffic in CICIDS2017 and demonstrating that unsupervised feature learning effectively flags zero-day anomalies. Dai et~al.~\cite{dai2024} proposed a hybrid autoencoder--XGBoost model that reached 96.52\% accuracy on BOT-IOT and CICDDoS2019, justifying the pairing of deep representations with tree-based classifiers. Sarhan et~al.~\cite{sarhan2021} applied conditional variational autoencoders in a zero-shot setting, attaining a 99.04\% zero-day detection rate, though the approach struggles when novel attack distributions diverge radically from training manifolds.
+
+Soltani et~al.~\cite{soltani2023} introduced open-set identification with dynamic adaptive thresholding (DOC++), achieving 0.9955 ROC-AUC on withheld CICIDS2017 classes, directly supporting confidence-based alerting. Zhang et~al.~\cite{zhang2024a} developed a lightweight distributed deep learning model that reduced alarm delay to 0.05\,ms, emphasizing real-time processing. Al-Emadi et~al.~\cite{alemadi2020} combined CNNs with LSTM/GRU networks for sequential attack modeling. Arcos-Argudo et~al.~\cite{arcos2023} achieved a 0.996 AUC by pairing an autoencoder with logistic regression, empirically justifying hybrid unsupervised--supervised approaches.
+
+\subsection{Class Imbalance Mitigation}
+
+Towhid et~al.~\cite{towhid2024} proposed hierarchical routing using CNNs for majority classes and Random Forests for minority classes, improving minority F1 by 22.5\%. Zhang et~al.~\cite{zhang2025} surveyed GAN-based synthetic traffic augmentation, showing reduced false-negative rates for advanced persistent threats. Li et~al.~\cite{li2025} introduced SNNL-WGAN-GP, empirically surpassing traditional SMOTE across multiple benchmarks.
+
+Dinh et~al.~\cite{dinh2026} demonstrated that KMeans-SMOTE paired with XGBoost yields the highest F1 stability on UNSW-NB15, providing the exact clustering--oversampling pipeline adopted in our work. Dinesh et~al.~\cite{dinesh2023} applied meta-heuristic optimization on NSL-KDD, boosting minority-class detection to 98\%. Roy et~al.~\cite{roy2024} designed a hybrid CNN--RNN architecture achieving 0.9985 mean accuracy across five-fold cross-validation for multi-class categorization.
+
+\subsection{Explainable AI in IDS}
+
+Patil et~al.~\cite{patil2022} layered LIME over a voting ensemble at 96.25\% accuracy, isolating influential features such as Destination Port. The XAI-IDS framework~\cite{xaiids2024} maps LIME outputs to MITRE ATT\&CK tactics, bridging detection and incident response. Khan et~al.~\cite{khan2025} systematically reviewed adversarial XAI vulnerabilities, warning that feature-importance maps can be reverse-engineered for evasion.
+
+Zheng et~al.~\cite{zheng2024} integrated SHAP with optimized DNNs at 98.58\% accuracy, verifying true feature impacts via waterfall plots. Mohale et~al.~\cite{mohale2025} confirmed that explainability reduces analyst fatigue and improves operational trust. Hemalatha et~al.~\cite{hemalatha2025} combined federated learning with XGBoost and XAI, maintaining $>$90\% accuracy while reducing communication overhead by 25\%. Shin et~al.~\cite{shin2026} evaluated SHAP versus LIME under DeepFool adversarial perturbations, finding SHAP offers superior game-theoretic completeness---informing our selection of TreeSHAP.
+
+% ══════════════════════════════════════════════════════════════════════════
+% III. PROPOSED METHODOLOGY
+% ══════════════════════════════════════════════════════════════════════════
+
+\section{Proposed Methodology}
+
+\subsection{System Architecture Overview}
+
+INIDS processes each network flow through four sequential tiers, illustrated in Fig.~\ref{fig:architecture}. Every flow traverses the full pipeline regardless of intermediate flags, ensuring that even zero-day-flagged traffic receives a best-effort classification and explanation.
+
+\input{figures/architecture.tex}
+
+\subsection{Data Preprocessing and Class Balancing}
+
+Raw CICIDS2017 CSVs are loaded, concatenated, and cleaned by stripping whitespace from column headers, removing infinite values, and imputing missing entries with column medians. Non-informative identifiers (Flow~ID, Source~IP, Destination~IP, Timestamp) are dropped while retaining discriminative features such as Source~Port and Destination~Port. The original fine-grained labels are mapped to five coarse classes: Normal, DoS, Brute-force, Botnet, and Port~Scan.
+
+The resulting dataset exhibits severe imbalance (Fig.~\ref{fig:class_dist}): Normal traffic comprises 922{,}769 samples while Botnet accounts for only 4{,}803. Following Dinh et~al.~\cite{dinh2026}, we apply SMOTE to the training split, equalizing all classes. Features are standardized using zero-mean unit-variance scaling fitted exclusively on training data.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{class_distribution.pdf}
+\caption{CICIDS2017 class distribution before balancing, shown on a logarithmic scale. The 192$\times$ ratio between Normal and Botnet motivates synthetic oversampling.}
+\label{fig:class_dist}
+\end{figure}
+
+\subsection{Primary Classification Model}
+
+The primary classifier is an XGBoost gradient-boosted tree ensemble configured with 500 estimators, maximum depth~8, learning rate~0.1, and the histogram-based tree method. XGBoost is selected over deep neural networks based on empirical evidence that tree-based ensembles achieve comparable or superior accuracy on tabular network flow data while requiring significantly less training time and offering native compatibility with TreeSHAP~\cite{arcos2023,dinh2026}. The model is trained on the SMOTE-balanced training set and evaluated on the original (imbalanced) test split using an 80/20 stratified partition with random seed~42.
+
+\subsection{Zero-Day Detection via Autoencoder}
+
+A symmetric deep autoencoder with architecture $99 \to 128 \to 64 \to 32 \to 64 \to 128 \to 99$ is trained on all classes using mean squared error (MSE) loss and the Adam optimizer with learning-rate reduction on plateau. The bottleneck dimension of 32 forces the network to learn a compressed representation of normal traffic patterns.
+
+The anomaly threshold $\tau$ is set to $\mu + 2\sigma$ of the training reconstruction errors, yielding $\tau = 0.273$. A \textbf{dual-gate} mechanism flags a flow as a potential zero-day threat if and only if both conditions hold: (i)~the reconstruction error exceeds $\tau$, and (ii)~the primary classifier's confidence falls below 0.60. This conjunction reduces false positives from the autoencoder alone, as high reconstruction error with high classification confidence typically indicates a known but unusual attack variant rather than a genuinely novel threat.
+
+When a zero-day flag is raised, the flow still proceeds through the remaining tiers. All four specialist models produce resemblance scores, providing forensic analysts with a profile of which known attack category the unknown traffic most closely resembles.
+
+\subsection{Specialist Sub-Classification Models}
+
+Four specialist XGBoost classifiers provide fine-grained sub-type identification for each non-normal attack category:
+
+\begin{itemize}
+    \item \textbf{DoS Specialist}: Trained on CIC-DDoS2019~\cite{cicddos2019}, distinguishing 17 sub-types including DrDoS variants (DNS, LDAP, NTP, SNMP), SYN floods, and WebDDoS.
+    \item \textbf{Brute-force Specialist}: Trained on CSE-CIC-IDS2018~\cite{cicids2018}, identifying 5 sub-types: SSH-Bruteforce, FTP-BruteForce, Brute~Force--Web, Brute~Force--XSS, and SQL~Injection.
+    \item \textbf{Botnet Specialist}: Trained on CTU-13~\cite{ctu13}, classifying 7 botnet families: Neris, Rbot, Virut, Menti, Sogou, Murlo, and NsisAy.
+    \item \textbf{Port Scan Specialist}: Trained on IoTID20~\cite{iotid20}, differentiating Scan~Hostport from Scan~Port~OS.
+\end{itemize}
+
+Each specialist maintains its own scaler and label encoder to accommodate dataset-specific feature distributions. During inference, when the primary model routes a flow to a specialist, input features are aligned to the specialist's expected feature space.
+
+\subsection{TreeSHAP Explainability Layer}
+
+TreeSHAP~\cite{zheng2024} computes exact Shapley values in polynomial time by exploiting the tree structure of XGBoost. For each prediction, the top three contributing features are extracted along with their signed contribution magnitudes and directional labels (increasing or decreasing risk). These attributions are surfaced in the web dashboard alongside a risk severity level computed from the predicted class, confidence score, and zero-day flag:
+
+\begin{itemize}
+    \item \textbf{CRITICAL}: Zero-day flag raised, \emph{or} confidence $\geq 0.90$ for DoS/Botnet.
+    \item \textbf{HIGH}: Confidence $\geq 0.90$ for Brute-force/Port~Scan.
+    \item \textbf{MEDIUM}: Confidence in $[0.60, 0.90)$ for any attack class.
+    \item \textbf{LOW}: Normal traffic or low-confidence predictions.
+\end{itemize}
+
+% ══════════════════════════════════════════════════════════════════════════
+% IV. DATASETS
+% ══════════════════════════════════════════════════════════════════════════
+
+\section{Datasets}
+
+Table~\ref{tab:datasets} summarizes the eight datasets employed. CICIDS2017~\cite{cicids2017} serves as the primary training and evaluation corpus. NSL-KDD~\cite{nslkdd}, UNSW-NB15~\cite{unswnb15}, and NF-UNSW-NB15-V2~\cite{nfunswnb15v2} are used exclusively for cross-dataset generalization benchmarks. The four specialist datasets provide domain-specific sub-type labels.
+
+\begin{table}[!b]
+\caption{Summary of Datasets Used in INIDS}
+\label{tab:datasets}
+\centering
+\small
+\begin{tabular}{@{}llrrll@{}}
+\toprule
+\textbf{Dataset} & \textbf{Year} & \textbf{Samples} & \textbf{Feat.} & \textbf{Cls.} & \textbf{Role} \\
+\midrule
+CICIDS2017 & 2017 & 1{,}366{,}275 & 99 & 5 & Primary \\
+NSL-KDD & 2009 & 125{,}973 & 10 & 5 & Bench. \\
+UNSW-NB15 & 2015 & 257{,}673 & 36 & 5 & Bench. \\
+NF-UNSW-NB15-V2 & 2021 & 1{,}986{,}745 & 43 & 5 & Bench. \\
+CIC-DDoS2019 & 2019 & 431{,}371 & 77 & 17 & DoS Sp. \\
+CSE-CIC-IDS2018 & 2018 & 2{,}278{,}975 & 77 & 5 & BF Sp. \\
+CTU-13 & 2013 & 10{,}598{,}771 & 13 & 7 & Bot Sp. \\
+IoTID20 & 2020 & 625{,}783 & 86 & 2 & PS Sp. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ══════════════════════════════════════════════════════════════════════════
+% V. EXPERIMENTAL SETUP
+% ══════════════════════════════════════════════════════════════════════════
+
+\section{Experimental Setup}
+
+All experiments were conducted on a system equipped with an NVIDIA GeForce RTX~3050 GPU (4\,GB VRAM), 16\,GB system RAM, and an Intel processor. The software stack comprises Python~3.10, XGBoost~2.1, TensorFlow~2.21, scikit-learn~1.6, SHAP~0.46, and imbalanced-learn~0.13.
+
+Each dataset is partitioned into 80\% training and 20\% test sets using stratified splitting with random seed~42. SMOTE is applied to training splits only; test sets retain the original class distribution. Performance is measured using accuracy, weighted precision, weighted recall, and weighted F1-score. Training time (seconds) and per-sample inference time (milliseconds) are recorded for efficiency comparisons.
+
+% ══════════════════════════════════════════════════════════════════════════
+% VI. RESULTS AND DISCUSSION
+% ══════════════════════════════════════════════════════════════════════════
+
+\section{Results and Discussion}
+
+\subsection{Primary Model Comparison}
+
+Table~\ref{tab:comparison} compares five classifiers trained on the SMOTE-balanced CICIDS2017 training set and evaluated on the original test split. All models exceed 99.8\% accuracy, reflecting the separability of CICIDS2017 flow features after proper preprocessing and balancing. XGBoost achieves the highest F1-score (99.999\%) while requiring only 152\,s of training time---5.3$\times$ faster than the DNN (809\,s) and 2.4$\times$ faster than Random Forest (372\,s). Inference latency of 17.1\,ms per sample is practical for near-real-time deployment, though Logistic Regression (0.21\,ms) and Gaussian Na\"ive Bayes (0.37\,ms) offer faster single-sample inference at a slight accuracy cost.
+
+\begin{table}[t]
+\caption{Comparison of Classification Models on CICIDS2017}
+\label{tab:comparison}
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{F1} & \textbf{Prec.} & \textbf{Train (s)} \\
+\midrule
+Logistic Reg. & 99.95 & 99.95 & 99.95 & 215.8 \\
+Gaussian NB & 99.80 & 99.80 & 99.80 & 5.3 \\
+Random Forest & 99.999 & 99.999 & 99.999 & 372.3 \\
+DNN & 99.997 & 99.997 & 99.997 & 809.0 \\
+\textbf{XGBoost (Ours)} & \textbf{99.999} & \textbf{99.999} & \textbf{99.999} & \textbf{152.3} \\
+\bottomrule
+\multicolumn{5}{@{}l}{\scriptsize All values in \%. Bold indicates best.}
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:model_cmp} visualizes the F1-score and training time trade-off across models.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{model_comparison.pdf}
+\caption{Model comparison on CICIDS2017: F1-score (\%) vs.\ training time (seconds). XGBoost achieves the highest F1 with moderate training cost.}
+\label{fig:model_cmp}
+\end{figure}
+
+\subsection{Per-Class Performance}
+
+Table~\ref{tab:perclass} presents per-class metrics for the primary XGBoost model. All five classes achieve F1-scores above 99.99\%. The confusion matrix (Fig.~\ref{fig:cm}) confirms near-perfect separation, with only two misclassifications out of 272{,}043 test samples: one DoS flow misclassified as Normal and one as Port~Scan.
+
+\begin{table}[t]
+\caption{Per-Class Metrics of Primary XGBoost on CICIDS2017}
+\label{tab:perclass}
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{Support} \\
+\midrule
+Botnet & 100.00 & 100.00 & 100.00 & 960 \\
+Brute-force & 100.00 & 100.00 & 100.00 & 1{,}394 \\
+DoS & 100.00 & 99.99 & 99.99 & 54{,}533 \\
+Normal & 99.99 & 100.00 & 99.99 & 183{,}344 \\
+Port Scan & 99.99 & 100.00 & 99.99 & 31{,}812 \\
+\bottomrule
+\multicolumn{5}{@{}l}{\scriptsize All metrics in \%.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{confusion_matrix.png}
+\caption{Confusion matrix for the primary XGBoost classifier on the CICIDS2017 test set. Near-perfect diagonal dominance confirms strong multi-class separation.}
+\label{fig:cm}
+\end{figure}
+
+\subsection{Cross-Dataset Generalization}
+
+To evaluate generalization beyond the training distribution, the XGBoost pipeline (with dataset-specific preprocessing and label mapping) is retrained and tested on three additional benchmarks. Table~\ref{tab:crossdataset} and Fig.~\ref{fig:crossdataset} present the results.
+
+\begin{table}[t]
+\caption{Cross-Dataset Generalization Results}
+\label{tab:crossdataset}
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Dataset} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Recall} & \textbf{F1} \\
+\midrule
+NSL-KDD & 99.63 & 99.67 & 99.63 & 99.64 \\
+UNSW-NB15 & 80.75 & 85.85 & 80.75 & 82.82 \\
+NF-UNSW-NB15-V2 & 94.60 & 95.30 & 94.60 & 94.84 \\
+\bottomrule
+\multicolumn{5}{@{}l}{\scriptsize All values in \%.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{cross_dataset.pdf}
+\caption{Cross-dataset generalization: performance metrics on three benchmark datasets. UNSW-NB15's lower scores reflect its fundamentally different feature extraction methodology.}
+\label{fig:crossdataset}
+\end{figure}
+
+NSL-KDD achieves 99.63\% accuracy, indicating strong generalization when feature semantics align. UNSW-NB15 proves most challenging at 80.75\%, attributable to its fundamentally different feature extraction methodology compared to the CIC-family datasets. The NetFlow-aligned variant (NF-UNSW-NB15-V2) recovers to 94.60\%, confirming that feature representation alignment significantly impacts cross-dataset transfer.
+
+\subsection{Specialist Model Results}
+
+Table~\ref{tab:specialists} summarizes specialist performance. The Brute-force specialist achieves the highest accuracy (99.91\%), as SSH and FTP brute-force patterns are highly distinctive in flow features. The DoS specialist handles 17 sub-types at 90.88\%, with confusion primarily among protocol-variant DrDoS attacks. The Botnet specialist achieves 73.17\% across 7 families---the lowest among specialists---reflecting the challenge of distinguishing botnet families with limited and imbalanced CTU-13 samples. The Port~Scan specialist differentiates two scan types at 85.11\%.
+
+\begin{table}[t]
+\caption{Specialist Model Performance}
+\label{tab:specialists}
+\centering
+\small
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Specialist} & \textbf{Dataset} & \textbf{Types} & \textbf{Acc.} & \textbf{F1} \\
+\midrule
+DoS & CIC-DDoS2019 & 17 & 90.88 & 91.07 \\
+Brute-force & CSE-CIC-IDS2018 & 5 & 99.91 & 99.91 \\
+Botnet & CTU-13 & 7 & 73.17 & 77.33 \\
+Port Scan & IoTID20 & 2 & 85.11 & 84.77 \\
+\bottomrule
+\multicolumn{5}{@{}l}{\scriptsize All values in \%.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{specialist_comparison.pdf}
+\caption{Specialist model accuracy and F1-scores across four attack categories.}
+\label{fig:specialist}
+\end{figure}
+
+\subsection{Zero-Day Detection and Explainability}
+
+The autoencoder's training and validation loss curves (Fig.~\ref{fig:ae_train}) demonstrate stable convergence over 50 epochs with early stopping. The dual-gate mechanism (reconstruction error $> 0.273$ \emph{and} confidence $< 0.60$) provides a conservative zero-day flagging policy: flows must appear anomalous to the autoencoder \emph{and} confuse the primary classifier before being flagged. This conjunction significantly reduces false positives compared to using reconstruction error alone.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{autoencoder_training.png}
+\caption{Autoencoder training and validation loss over 50 epochs, showing stable convergence with early stopping.}
+\label{fig:ae_train}
+\end{figure}
+
+TreeSHAP analysis (Fig.~\ref{fig:shap}) reveals the most influential features driving classification decisions. Flow-level features such as Destination~Port, Flow~Duration, and packet-length statistics consistently dominate, confirming that the model relies on behaviorally meaningful attributes rather than spurious correlations. The per-sample SHAP explanations are displayed in the web dashboard, enabling analysts to verify each alert's reasoning before acting.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{shap_importance.pdf}
+\caption{Top~15 features ranked by mean absolute SHAP value across all classes. Destination Port dominates, followed by flow-level timing and packet-length statistics.}
+\label{fig:shap}
+\end{figure}
+
+\subsection{Web Dashboard}
+
+The system is deployed as a FastAPI backend serving a React-based dashboard. The interface supports three operational modes: (i)~live traffic simulation via server-sent events, streaming predictions at configurable intervals; (ii)~batch CSV upload for offline analysis; and (iii)~per-alert drill-down with class probabilities, SHAP feature charts, specialist sub-type results, and zero-day resemblance analysis. Risk severity badges (Critical, High, Medium, Low) provide at-a-glance triage guidance.
+
+% ══════════════════════════════════════════════════════════════════════════
+% VII. CONCLUSION
+% ══════════════════════════════════════════════════════════════════════════
+
+\section{Conclusion}
+
+This paper presented INIDS, a four-tier hierarchical network intrusion detection system that integrates autoencoder-based zero-day detection, XGBoost multi-class classification, specialist sub-classifiers, and TreeSHAP explainability. Evaluated across eight datasets, the system achieves 99.99\% accuracy on CICIDS2017 and demonstrates strong cross-dataset generalization on NSL-KDD (99.63\%) and NF-UNSW-NB15-V2 (94.60\%).
+
+The lower performance on UNSW-NB15 (80.75\%) highlights a key limitation: models trained on CIC-family features do not transfer seamlessly to datasets with fundamentally different feature extraction methodologies. Additionally, the Botnet specialist's 73.17\% accuracy indicates that botnet family classification remains challenging with limited training samples.
+
+Future work will explore: (i)~GAN-based augmentation~\cite{li2025} for improving minority specialist performance, particularly for botnet families; (ii)~federated learning~\cite{hemalatha2025} for privacy-preserving deployment across distributed networks; (iii)~adversarial robustness testing of the SHAP layer~\cite{khan2025,shin2026} to prevent evasion via feature manipulation; and (iv)~extension to real-time PCAP stream processing for live network deployment.
+
+\section*{Acknowledgment}
+
+The authors thank Dr.~Hashir Moheed Kiani for his guidance throughout this project as part of the Machine Learning course (CS-471) at NUST SEECS.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

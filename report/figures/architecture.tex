@@ -1,0 +1,81 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    >=Stealth,
+    tier0/.style={draw, rounded corners=4pt, fill=blue!10, minimum width=5.5cm, minimum height=0.85cm, font=\small, align=center},
+    tier1/.style={draw, rounded corners=4pt, fill=green!10, minimum width=4.0cm, minimum height=0.85cm, font=\small, align=center},
+    tier2/.style={draw, rounded corners=4pt, fill=orange!10, minimum width=2.6cm, minimum height=0.75cm, font=\scriptsize, align=center},
+    tier3/.style={draw, rounded corners=4pt, fill=purple!10, minimum width=4.0cm, minimum height=0.85cm, font=\small, align=center},
+    gate/.style={draw, diamond, fill=yellow!15, minimum width=1.6cm, minimum height=1.2cm, font=\scriptsize, align=center, inner sep=1pt},
+    io/.style={draw, rounded corners=3pt, fill=gray!8, minimum width=3.0cm, minimum height=0.7cm, font=\small, align=center},
+    lbl/.style={font=\scriptsize\itshape, text=gray!60!black},
+    arr/.style={->, thick, >=Stealth},
+]
+
+% ── Input ──
+\node[io] (input) {Network Traffic (99 features)};
+
+% ── Tier 0: Autoencoder ──
+\node[tier0, below=0.9cm of input] (ae) {Autoencoder\\[-2pt]{\scriptsize 99\,$\to$\,128\,$\to$\,64\,$\to$\,32\,$\to$\,64\,$\to$\,128\,$\to$\,99}};
+\node[lbl, left=0.15cm of ae] {\textbf{Tier 0}};
+
+% ── Zero-Day Gate (to the right) ──
+\node[gate, right=2.2cm of ae] (zdgate) {Zero-Day\\Gate};
+\node[lbl, right=0.15cm of zdgate, text width=2.5cm, font=\scriptsize] {recon\_error $> \tau$\\$\wedge$\; confidence $< 0.60$};
+
+% ── Tier 1: Primary XGBoost ──
+\node[tier1, below=0.9cm of ae] (xgb) {Primary XGBoost\\[-2pt]{\scriptsize 5-Class Classifier}};
+\node[lbl, left=0.15cm of xgb] {\textbf{Tier 1}};
+
+% ── Normal skip label ──
+\node[lbl, below=0.25cm of xgb] (sklbl) {Normal $\to$ skip specialists};
+
+% ── Tier 2: Specialists (evenly spaced) ──
+\node[tier2, below=1.6cm of xgb, xshift=-5.0cm] (spec_dos) {DoS Specialist\\[-1pt]{\tiny CIC-DDoS2019}};
+\node[tier2, below=1.6cm of xgb, xshift=-1.7cm] (spec_bf)  {Brute-force\\[-1pt]{\tiny CSE-CIC-IDS2018}};
+\node[tier2, below=1.6cm of xgb, xshift=1.7cm]  (spec_bot) {Botnet Specialist\\[-1pt]{\tiny CTU-13}};
+\node[tier2, below=1.6cm of xgb, xshift=5.0cm]  (spec_ps)  {Port Scan\\[-1pt]{\tiny IoTID20}};
+\node[lbl, left=0.15cm of spec_dos] {\textbf{Tier 2}};
+
+% ── Tier 3: TreeSHAP ──
+\node[tier3, below=1.0cm of spec_bf, xshift=1.7cm] (shap) {TreeSHAP\\[-2pt]{\scriptsize Explainability Layer}};
+\node[lbl, left=0.15cm of shap] {\textbf{Tier 3}};
+
+% ── Output ──
+\node[io, below=0.9cm of shap, text width=5.5cm] (output) {Output: class, subtype, confidence,\\risk level, SHAP explanations};
+
+% ═══ Arrows ═══
+
+% Input -> Autoencoder
+\draw[arr] (input) -- (ae);
+
+% Autoencoder -> XGBoost
+\draw[arr] (ae) -- (xgb);
+
+% Autoencoder -> Zero-Day Gate
+\draw[arr] (ae) -- node[above, font=\scriptsize] {MSE} (zdgate);
+
+% XGBoost -> Specialists (vertical drop then horizontal fan-out)
+\coordinate (fan) at ($(xgb.south)+(0,-0.75)$);
+\draw[arr] (xgb.south) -- (fan) -| (spec_dos.north);
+\draw[arr] (fan) -| (spec_bf.north);
+\draw[arr] (fan) -| (spec_bot.north);
+\draw[arr] (fan) -| (spec_ps.north);
+
+% Specialists -> TreeSHAP (vertical drop then horizontal gather)
+\coordinate (gather) at ($(shap.north)+(0,0.45)$);
+\draw[arr] (spec_dos.south) |- (gather) -- (shap.north);
+\draw[thick] (spec_bf.south) |- (gather);
+\draw[thick] (spec_bot.south) |- (gather);
+\draw[thick] (spec_ps.south) |- (gather);
+
+% TreeSHAP -> Output
+\draw[arr] (shap) -- (output);
+
+% Zero-Day flag -> Output (dashed red, routed around the right side)
+\draw[arr, dashed, red!70!black] (zdgate.south) -- ++(0,-5.85) -| (output.east);
+
+\end{tikzpicture}
+\caption{INIDS hierarchical architecture. Network traffic passes through four tiers: anomaly-based zero-day detection (Tier~0), primary 5-class classification (Tier~1), specialist sub-classification (Tier~2), and TreeSHAP explainability (Tier~3). The dashed red line indicates the zero-day flag propagating to the final output.}
+\label{fig:architecture}
+\end{figure*}

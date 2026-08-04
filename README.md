@@ -150,9 +150,7 @@ The system was trained on 8 benchmark datasets:
 
 ## Authors
 
-- Abdul Hadi Asad (Project Lead)
-- Muhammad Sohaib Sarwar
-- Mustafa Hamad
+- Abdul Hadi Asad
 
 NUST School of Electrical Engineering and Computer Science (SEECS), Islamabad, Pakistan
 
